@@ -1,0 +1,38 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'status_app_http_requests_total{method="GET",path="/",status="200"}'
+        values: '0+80x15'
+      - series: 'status_app_http_requests_total{method="GET",path="/",status="500"}'
+        values: '0+20x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: StatusAppHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "status-app 5xx error rate exceeds 5%"
+              runbook: "https://github.com/qwertqaze102-prog/k8s-platform-blueprint/blob/main/diagnostics/troubleshooting.md"
+
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="status-app-prod",pod="status-app-abc",container="status-app"}'
+        values: '0 1 2 3 4 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: StatusAppPodCrashLooping
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: status-app-prod
+              pod: status-app-abc
+              container: status-app
+            exp_annotations:
+              summary: "status-app pod restarted >3 times in 15m"
+              description: "Inspect with diagnostics/pod-diag.sh -n status-app-prod -l app.kubernetes.io/name=status-app"

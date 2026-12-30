@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tgz
+*.tar.gz
+.DS_Store
+kubeconfig*
+*.secret.yaml
+!*.example.yaml

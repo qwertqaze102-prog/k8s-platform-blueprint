@@ -1,0 +1,21 @@
+grafana:
+  enabled: true
+  adminPassword: "change-me-via-secret"
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    retention: 120h
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: true

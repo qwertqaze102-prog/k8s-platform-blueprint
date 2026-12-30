@@ -1,0 +1,38 @@
+groups:
+  - name: status-app.rules
+    rules:
+      - alert: StatusAppHighErrorRate
+        expr: |
+          (
+            sum(rate(status_app_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(status_app_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "status-app 5xx error rate exceeds 5%"
+          runbook: "https://github.com/qwertqaze102-prog/k8s-platform-blueprint/blob/main/diagnostics/troubleshooting.md"
+
+      - alert: StatusAppHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(status_app_http_request_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "status-app p95 latency above 500ms"
+          runbook: "https://github.com/qwertqaze102-prog/k8s-platform-blueprint/blob/main/diagnostics/troubleshooting.md"
+
+      - alert: StatusAppPodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{container="status-app"}[15m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "status-app pod restarted >3 times in 15m"
+          description: "Inspect with diagnostics/pod-diag.sh -n {{ $labels.namespace }} -l app.kubernetes.io/name=status-app"

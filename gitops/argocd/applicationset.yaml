@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: status-app-envs
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: dev
+            namespace: status-app-dev
+            revision: main
+            valuesFile: values-dev.yaml
+          - env: prod
+            namespace: status-app-prod
+            revision: v1.0.0
+            valuesFile: values-prod.yaml
+  template:
+    metadata:
+      name: "status-app-{{env}}"
+    spec:
+      project: platform-apps
+      source:
+        repoURL: https://github.com/qwertqaze102-prog/k8s-platform-blueprint.git
+        targetRevision: "{{revision}}"
+        path: charts/status-app
+        helm:
+          valueFiles:
+            - values.yaml
+            - "{{valuesFile}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{namespace}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

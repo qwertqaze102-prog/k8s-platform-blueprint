@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: status-app-dev
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: Namespace
+      name: status-app
+    patch: |
+      - op: replace
+        path: /metadata/name
+        value: status-app-dev
+  - target:
+      kind: Deployment
+      name: status-app
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target:
+      kind: ConfigMap
+      name: status-app-config
+    patch: |
+      - op: replace
+        path: /data/APP_ENV
+        value: dev
+  - target:
+      kind: Ingress
+      name: status-app
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: status-app-dev.local
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: status-app-dev.local

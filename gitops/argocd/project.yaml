@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform-apps
+  namespace: argocd
+spec:
+  description: Application workloads managed via GitOps
+  sourceRepos:
+    - https://github.com/qwertqaze102-prog/k8s-platform-blueprint.git
+  destinations:
+    - namespace: status-app-dev
+      server: https://kubernetes.default.svc
+    - namespace: status-app-prod
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

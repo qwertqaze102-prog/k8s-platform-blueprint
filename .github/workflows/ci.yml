@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Python unit tests and syntax check
+        run: |
+          pip install --no-cache-dir pytest pyyaml
+          python3 -m py_compile app/server.py tests/test_server.py
+          pytest -q tests/
+          python3 -c "import json; json.load(open('monitoring/grafana-dashboard.json', encoding='utf-8')); print('Grafana dashboard JSON OK')"
+          python3 -c "import json; json.load(open('charts/status-app/values.schema.json', encoding='utf-8')); print('Helm values schema JSON OK')"
+
+      - name: Shell syntax & shellcheck
+        run: |
+          bash -n cluster/bootstrap-cluster.sh diagnostics/pod-diag.sh
+          shellcheck cluster/bootstrap-cluster.sh diagnostics/pod-diag.sh
+
+      - name: Validate Helm chart & rendered manifests
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      - name: Helm lint and template
+        run: |
+          helm lint charts/status-app -f charts/status-app/values-dev.yaml
+          helm lint charts/status-app -f charts/status-app/values-prod.yaml
+          helm template status-app charts/status-app -n status-app-dev -f charts/status-app/values-dev.yaml > /tmp/helm-dev.yaml
+          helm template status-app charts/status-app -n status-app-prod -f charts/status-app/values-prod.yaml > /tmp/helm-prod.yaml
+
+      - name: Validate Kustomize overlays
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
+          sudo mv kustomize /usr/local/bin/
+          kustomize build k8s/overlays/dev > /tmp/k8s-dev.yaml
+          kustomize build k8s/overlays/prod > /tmp/k8s-prod.yaml
+
+      - name: Validate Prometheus alert rules & unit tests
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" \
+            prom/prometheus:v2.55.1 check rules /etc/prometheus/alerts.yml
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" \
+            prom/prometheus:v2.55.1 test rules /etc/prometheus/alerts_test.yml
+
+      - name: Validate Dockerfile build (non-root)
+        run: |
+          docker build -t status-app:ci app/
+          uid="$(docker run --rm --entrypoint id status-app:ci -u)"
+          test "$uid" != "0"
+          echo "Container runs as non-root UID=$uid"

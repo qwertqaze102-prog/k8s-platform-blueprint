@@ -1,0 +1,15 @@
+replicaCount: 1
+config:
+  APP_ENV: dev
+  GREETING_MESSAGE: "dev environment via helm"
+autoscaling:
+  enabled: false
+pdb:
+  enabled: false
+ingress:
+  enabled: true
+  hosts:
+    - host: status-app-dev.local
+      paths:
+        - path: /
+          pathType: Prefix

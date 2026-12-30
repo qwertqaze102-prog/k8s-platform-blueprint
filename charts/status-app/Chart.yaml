@@ -1,0 +1,14 @@
+apiVersion: v2
+name: status-app
+description: Production-oriented Helm v3 chart for status-app with ConfigMap, Secret, Ingress, HPA, PDB, and ServiceMonitor.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - kubernetes
+  - helm
+  - prometheus
+  - gitops
+maintainers:
+  - name: Valentin Avdonin
+    email: vavdonin.84@mail.ru

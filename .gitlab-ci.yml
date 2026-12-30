@@ -1,0 +1,102 @@
+stages:
+  - lint
+  - test
+  - build
+  - validate
+  - deploy
+
+variables:
+  IMAGE_REPO: "$CI_REGISTRY_IMAGE/status-app"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  CHART_PATH: "charts/status-app"
+  K8S_NAMESPACE_DEV: "status-app-dev"
+  K8S_NAMESPACE_PROD: "status-app-prod"
+
+lint:yaml-and-shell:
+  stage: lint
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pyyaml yamllint
+  script:
+    - yamllint -d '{extends: relaxed, rules: {line-length: disable}}' .gitlab-ci.yml k8s gitops monitoring cluster
+    - python3 -m py_compile app/server.py tests/test_server.py
+
+test:unit:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pytest
+  script:
+    - pytest -q tests/
+
+build:image:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"auth\":\"$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+    - >-
+      /kaniko/executor
+      --context "$CI_PROJECT_DIR/app"
+      --dockerfile "$CI_PROJECT_DIR/app/Dockerfile"
+      --destination "$IMAGE_REPO:$IMAGE_TAG"
+      --destination "$IMAGE_REPO:sha-$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+validate:helm-and-k8s:
+  stage: validate
+  image: alpine/helm:3.16.3
+  script:
+    - helm lint "$CHART_PATH" -f "$CHART_PATH/values-dev.yaml"
+    - helm lint "$CHART_PATH" -f "$CHART_PATH/values-prod.yaml"
+    - helm template status-app "$CHART_PATH" -n "$K8S_NAMESPACE_DEV" -f "$CHART_PATH/values-dev.yaml" --set image.tag="$IMAGE_TAG" > /tmp/rendered-dev.yaml
+    - helm template status-app "$CHART_PATH" -n "$K8S_NAMESPACE_PROD" -f "$CHART_PATH/values-prod.yaml" --set image.tag="$IMAGE_TAG" > /tmp/rendered-prod.yaml
+  artifacts:
+    paths:
+      - /tmp/rendered-dev.yaml
+      - /tmp/rendered-prod.yaml
+    expire_in: 1 day
+
+deploy:dev:
+  stage: deploy
+  image: alpine/helm:3.16.3
+  environment:
+    name: dev
+    url: https://status-app-dev.example.com
+  script:
+    - echo "$KUBECONFIG_DEV_B64" | base64 -d > /tmp/kubeconfig && export KUBECONFIG=/tmp/kubeconfig
+    - >-
+      helm upgrade --install status-app "$CHART_PATH"
+      --namespace "$K8S_NAMESPACE_DEV" --create-namespace
+      -f "$CHART_PATH/values-dev.yaml"
+      --set image.repository="$IMAGE_REPO"
+      --set image.tag="$IMAGE_TAG"
+      --atomic --timeout 3m
+    - helm test status-app -n "$K8S_NAMESPACE_DEV"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $KUBECONFIG_DEV_B64'
+
+deploy:prod:
+  stage: deploy
+  image: alpine/helm:3.16.3
+  environment:
+    name: prod
+    url: https://status-app.example.com
+  when: manual
+  allow_failure: false
+  script:
+    - echo "$KUBECONFIG_PROD_B64" | base64 -d > /tmp/kubeconfig && export KUBECONFIG=/tmp/kubeconfig
+    - >-
+      helm upgrade --install status-app "$CHART_PATH"
+      --namespace "$K8S_NAMESPACE_PROD" --create-namespace
+      -f "$CHART_PATH/values-prod.yaml"
+      --set image.repository="$IMAGE_REPO"
+      --set image.tag="$IMAGE_TAG"
+      --atomic --timeout 5m
+    - helm test status-app -n "$K8S_NAMESPACE_PROD"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $KUBECONFIG_PROD_B64'
